@@ -6,7 +6,7 @@ The stand mcloud-dummy was verified on: an MCloud server and a node of dummy dev
 ~/tools/az/mcloud-dummy-lab
 |-- src/            the develop branches: stf, mcloud-grid, mcloud-device, appium, the connectors, mcloud-agent
 |-- build-all.sh    builds their images with the tags the develop of mcloud and mcloud-agent expect
-|-- mcloud/         the MCloud server (https://192.168.30.2:8443, a self-signed certificate)
+|-- mcloud/         the MCloud server (https://192.168.77.2:8443, a self-signed certificate)
 |-- agent/          a copy of mcloud-agent: its settings (join) and the devices, lab-render.yml
 |-- farm/           zebrunner-farm, its settings and mcloud-devices.txt rendered by lab-render.yml
 |-- mcloud-dummy/   this repository, lab/dummy.yml the first 5 devices, lab/fleet.yml the varied fleet
@@ -17,12 +17,12 @@ The stand mcloud-dummy was verified on: an MCloud server and a node of dummy dev
 2. The server: clone mcloud, put a certificate of the LAN address into `configuration/stf-proxy/ssl/`, write `AGENTS_ADDRESS=<LAN address>` into `.env` and run the setup:
 
    ```bash
-   printf "https\n192.168.30.2\n8443\ny\nadmin\nadmin@zebrunner.com\ny\nmock\nn\n" | ./zebrunner.sh setup
+   printf "https\n192.168.77.2\n8443\ny\nadmin\nadmin@zebrunner.com\ny\nmock\nn\n" | ./zebrunner.sh setup
    ./zebrunner.sh start
    ```
 
    Sign in with the mock sign-in (`/auth/mock/`, then `/auth/api/v1/mock` with the admin), create an access token (`POST /api/v1/user/accessTokens?title=lab`), set it as `STF_TOKEN` of `variables.env`, `./zebrunner.sh restart`.
-3. The node: `./zebrunner.sh node-invite dummy-node 192.168.30.2` on the server; in `agent/` (a copy of mcloud-agent): `cp config/settings.yml.original config/settings.yml` with `WDA_FILE: /dev/null`, `cp config/devices.yml.original config/devices.yml` with the devices of the lab (`android-sim` with `address: mcloud-dummy:<port>`, `proxy` with `address: mcloud-dummy`; `farm-devices` writes them, see below), then the join string into `./zebrunner.sh join`.
+3. The node: `./zebrunner.sh node-invite dummy-node 192.168.77.2` on the server; in `agent/` (a copy of mcloud-agent): `cp config/settings.yml.original config/settings.yml` with `WDA_FILE: /dev/null`, `cp config/devices.yml.original config/devices.yml` with the devices of the lab (`android-sim` with `address: mcloud-dummy:<port>`, `proxy` with `address: mcloud-dummy`; `farm-devices` writes them, see below), then the join string into `./zebrunner.sh join`.
 4. Render the farm without root in `agent/`: `zebrunner-farm`, its settings `zebrunner-farm.env` (from `versions.yml` and `config/`, `MCLOUD_DEVICES` the devices of the lab) and `mcloud-devices.txt`:
 
    ```bash
@@ -32,12 +32,12 @@ The stand mcloud-dummy was verified on: an MCloud server and a node of dummy dev
 5. Start the dummies and their containers:
 
    ```bash
-   docker run -d --name mcloud-dummy --network infra --restart unless-stopped -p 192.168.30.2:8800:8800 \
+   docker run -d --name mcloud-dummy --network infra --restart unless-stopped -p 192.168.77.2:8800:8800 \
      -e DUMMY_HOST=mcloud-dummy -v $PWD/mcloud-dummy/lab/dummy.yml:/opt/zebrunner/devices.yml:ro mcloud-dummy:dev
    ZEBRUNNER_FARM_ENV=$PWD/farm/zebrunner-farm.env ./farm/zebrunner-farm start
    ```
 
-6. Check: `./zebrunner.sh nodes check dummy-node` on the server (the devices present, their screens reachable), `python3 mcloud-dummy/tests/e2e.py https://192.168.30.2:8443/mcloud/wd/hub all`, `python3 mcloud-dummy/tests/screen.py 192.168.30.2 <screen port>`.
+6. Check: `./zebrunner.sh nodes check dummy-node` on the server (the devices present, their screens reachable), `python3 mcloud-dummy/tests/e2e.py https://192.168.77.2:8443/mcloud/wd/hub all`, `python3 mcloud-dummy/tests/screen.py 192.168.77.2 <screen port>`.
 
 The varied fleet (`lab/fleet.yml`: 8 Android and 4 iOS devices of the models of the demo farm, made by `mcloud-dummy clone`): stop the devices of the lab with `ZEBRUNNER_FARM_ENV=$PWD/farm/zebrunner-farm.env ./farm/zebrunner-farm down`, write their list into `config/devices.yml` of the agent, render the farm again (step 4) and start the dummies with `fleet.yml`:
 
