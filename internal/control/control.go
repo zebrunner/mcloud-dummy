@@ -4,6 +4,7 @@ package control
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"net/http"
@@ -267,6 +268,10 @@ func (s *Server) input(w http.ResponseWriter, r *http.Request, d device) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	if req.Rotate != nil && !validRotation(*req.Rotate) {
+		http.Error(w, errRotation.Error(), http.StatusBadRequest)
+		return
+	}
 	hit := ""
 	if req.Tap != nil {
 		hit = d.app.Tap("control", req.Tap[0], req.Tap[1])
@@ -310,10 +315,16 @@ func decodeState(r *http.Request) (stateRequest, error) {
 	if req.Network != nil && *req.Network != "wifi" && *req.Network != "cellular" && *req.Network != "none" {
 		return req, fmt.Errorf("network must be wifi, cellular or none")
 	}
-	if req.Rotation != nil && (*req.Rotation%90 != 0 || *req.Rotation < 0 || *req.Rotation > 270) {
-		return req, fmt.Errorf("rotation must be 0, 90, 180 or 270")
+	if req.Rotation != nil && !validRotation(*req.Rotation) {
+		return req, errRotation
 	}
 	return req, nil
+}
+
+var errRotation = errors.New("rotation must be 0, 90, 180 or 270")
+
+func validRotation(deg int) bool {
+	return deg%90 == 0 && deg >= 0 && deg <= 270
 }
 
 func (req stateRequest) apply(app *ui.App) {
@@ -373,8 +384,11 @@ function post(el,path,body){return fetch('/api/devices/'+encodeURIComponent(seri
 function fault(el,f){post(el,'faults',f)}
 function state(el,st){post(el,'state',st)}
 function tap(e,img){
-  var r=img.getBoundingClientRect();
-  post(img,'input',{tap:[Math.round((e.clientX-r.left)/r.width*img.dataset.w),Math.round((e.clientY-r.top)/r.height*img.dataset.h)]})
+  // data-w and data-h are the natural orientation; the loaded screen tells the current one
+  var r=img.getBoundingClientRect(),w=+img.dataset.w,h=+img.dataset.h;
+  if(img.naturalWidth&&(img.naturalWidth>img.naturalHeight)!==(w>h)){var t=w;w=h;h=t}
+  var x=Math.floor((e.clientX-r.left)/r.width*w),y=Math.floor((e.clientY-r.top)/r.height*h);
+  post(img,'input',{tap:[Math.max(0,Math.min(w-1,x)),Math.max(0,Math.min(h-1,y))]})
 }
 setInterval(function(){document.querySelectorAll('.card img').forEach(function(img){
   img.src='/api/devices/'+encodeURIComponent(serial(img))+'/screen?width=216&t='+Date.now()})},1000)
