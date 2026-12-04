@@ -16,7 +16,7 @@ The image is a static Go program on Alpine, built for `linux/amd64` and `linux/a
 | Component | Version |
 | --- | --- |
 | Base image | `alpine:3.24.3` (pinned by digest), no package added |
-| `mcloud-dummy` | built by `golang:1.26.5-alpine` (pinned by digest) without cgo, `/opt/zebrunner/mcloud-dummy` |
+| `mcloud-dummy` | built by `golang:1.27.3-alpine` (pinned by digest) without cgo, `/opt/zebrunner/mcloud-dummy` |
 | [mvdan/sh](https://github.com/mvdan/sh) | 3.14.1: the POSIX shell interpreter of the Android shell |
 | [androidbinary](https://github.com/shogo82148/androidbinary) | 1.0.6: the manifests of the installed APKs |
 | [xmlquery](https://github.com/antchfx/xmlquery) | 1.5.2: the xpath locators of Appium |
@@ -32,6 +32,8 @@ make binary              # bin/mcloud-dummy for this machine
 ```
 
 `make build` builds the image for the platform of this machine, `make push` builds `linux/amd64` and `linux/arm64` (`PLATFORMS`) with `docker buildx` and pushes them as one multi-platform image. `IMAGE_REPO` sets another repository, `VERSION` is the tag and the `org.opencontainers.image.version` label (`dev` by default, required by `push`). `make push` uses the buildx builder `mcloud` (docker-container driver), which it creates once.
+
+The file `VERSION` is the release in work (bumped by hand after a release, CONVENTIONS.md#versions). The `publish` job of CI pushes the image of every merge into `develop` after all the checks passed: `public.ecr.aws/zebrunner/mcloud-dummy:<VERSION>-develop-<sha>` (7 characters of the commit) and `<VERSION>-develop-latest`, the newest commit of `develop`. Each platform is built on a runner of its own (arm64 on an arm64 runner) and pushed by digest, with the cache of GitHub Actions (`PUSH_OUTPUT` and `PUSH_CACHE` of `make push`), then the job merges them into the image. A release is the tag `<VERSION>` of a merge of `develop` into `main` (CONVENTIONS.md#versions): its CI pushes `public.ecr.aws/zebrunner/mcloud-dummy:<VERSION>` and creates the GitHub release.
 
 ## Run
 
@@ -56,8 +58,8 @@ The variables of the container (the program takes them as the flags `-config`, `
 | Variable | Default | Description |
 | --- | --- | --- |
 | `DUMMY_CONFIG` | `/opt/zebrunner/devices.yml` | the YAML file of the devices, see below; without it (`make run`) the flags `-android <n>` and `-ios <n>` start numbered default devices |
-| `DUMMY_HOST` | the hostname | the address the farm reaches the dummies at (e.g. the name of the container): shown by the control API and reported by WebDriverAgent |
-| `DUMMY_CONTROL` | `:8800` | the listen address of the control API and the dashboard |
+| `DUMMY_HOST` | `host` of the devices file, the hostname | the address the farm reaches the dummies at (e.g. the name of the container): shown by the control API and reported by WebDriverAgent |
+| `DUMMY_CONTROL` | `control` of the devices file, `:8800` | the listen address of the control API and the dashboard: `[host]:port`, the port 1-65535 and not one of a device |
 | `LOGGER_LEVEL` | `INFO` | the minimum level of the log: `DEBUG` (also every shell command of a device), `INFO`, `WARN`, `ERROR` |
 
 The devices file (`examples/devices.yml` is a complete example): an entry with `count` greater than 1 is expanded into numbered devices with consecutive ports (iOS: two ports per device, WebDriverAgent and MJPEG). An unknown field is an error.
@@ -73,8 +75,8 @@ The devices file (`examples/devices.yml` is a complete example): an entry with `
 | `osVersion`, `sdk`, `abi` | `14`, by the version, `x86_64` | the Android version, its API level and the ABI (STF installs minicap and minitouch of the ABI) |
 | `width`, `height` | `720`x`1280` pixels, `390`x`844` points | the screen of the natural orientation |
 | `density`, `scale` | `320`, `3` | the density of Android (dpi), the scale of iOS |
-| `port` | `15555` | Android: the adb port |
-| `wdaPort`, `mjpegPort` | `18100`, `wdaPort` + 1 | iOS: the ports of WebDriverAgent and of its MJPEG stream |
+| `port` | `15555` | Android: the adb port, 1-65535 |
+| `wdaPort`, `mjpegPort` | `18100`, `wdaPort` + 1 | iOS: the ports of WebDriverAgent and of its MJPEG stream, 1-65535 |
 | `auth` | `none` | Android: the adb authentication, `none`, `accept` or `deny` (the device stays `unauthorized`) |
 | `bootTime`, `rebootTime` | `3s` (iOS `1s`), `10s` | how long the device boots (`sys.boot_completed`, `dumpsys display`) and how long it is gone during a reboot |
 | `fps` | `10` | the maximum frame rate of the screen streams |
@@ -111,10 +113,10 @@ devices:
 STF_TOKEN=... mcloud-dummy clone -stf https://farm.example.com -count 30 -o fleet.yml
 ```
 
-`mcloud-dummy farm-devices` prints the `devices:` list of mcloud-agent for a configuration (Android `android-sim` with `address <host>:<port>`, iOS `proxy` with the WebDriverAgent and MJPEG ports, the names without spaces, a block of `-port-step` ports per device from `-port-start` for Appium and STF), or replaces the `devices:` section of the vars of the agent in place with `-vars`:
+`mcloud-dummy farm-devices` prints the `devices:` list of mcloud-agent for a configuration (Android `android-sim` with `address <host>:<port>`, iOS `proxy` with the WebDriverAgent and MJPEG ports, the names without spaces, a block of `-port-step` ports per device from `-port-start` for Appium and STF), or replaces the `devices:` section of `config/devices.yml` of the agent in place with `-vars`:
 
 ```bash
-mcloud-dummy farm-devices -config fleet.yml -host mcloud-dummy -port-start 8600 -vars mcloud-agent/roles/devices/vars/main.yml
+mcloud-dummy farm-devices -config fleet.yml -host mcloud-dummy -port-start 8600 -vars mcloud-agent/config/devices.yml
 ```
 
 In the image: `docker run --rm -v $PWD:/w mcloud-dummy farm-devices -config /w/fleet.yml -host mcloud-dummy`.
@@ -128,7 +130,7 @@ In the image: `docker run --rm -v $PWD:/w mcloud-dummy farm-devices -config /w/f
 - A shell: the commands go through a POSIX shell interpreter (pipes, `&&`, `export`, `$(...)`, the redirections into an in-memory file system), the commands of the device are implemented by the program: `getprop`, `setprop`, `settings`, `pm`, `cmd package` (the streamed install), `am` (start, services, broadcast, instrument, force-stop), `dumpsys` (display, window, package, activity, power, battery with `set level`, `set ac`, `unplug` and `reset`, connectivity, wifi, input_method...), `svc wifi|data enable|disable`, `wm`, `input`, `screencap`, `ime`, `logcat` (text and the binary `-B` of adbkit), `ps`, `pidof`, `pgrep`, `kill`, the toybox basics (`ls`, `cat`, `rm`, `chmod`, `grep`, `df`...). An unknown command answers `inaccessible or not found` (127) and is logged.
 - A package manager that reads the manifest of an installed APK (the package, the version, the instrumentation), so what Appium and STF install is installed with its version.
 - The processes: what STF and Appium start keeps running until it is killed or its shell ends.
-- STF: minicap (the binary and the apk mode: `-i`, `-s`, `-S` with the banner and the JPEG frames of the projection), minitouch (the banner, `d`, `m`, `u`, `c`, `w`, `r`), STFService (the sockets `stfagent` and `stfservice`, the protobuf envelopes of the display, the properties, the battery, the clipboard, the browsers, the rotation, the keys, the typing and the events), minirev.
+- STF: minicap (the binary and the apk mode: `-i`, `-s`, `-S` with the banner and the JPEG frames of the projection; the virtual size STF asks for, the box of the screen in the browser, is fitted to the aspect ratio of the display as minicap does, the frames are turned upright by the rotation, `QUIRK_ALWAYS_UPRIGHT`), minitouch (the banner, `d`, `m`, `u`, `c`, `w`, `r`), STFService (the sockets `stfagent` and `stfservice`, the protobuf envelopes of the display, the properties, the battery, the clipboard, the browsers, the rotation, the keys, the typing and the events), minirev.
 - Appium UiAutomator2: `am instrument` of `io.appium.uiautomator2.server.test` starts a fake UiAutomator2 server on `tcp:6790` of the device with the routes of the real server 9.10.5 and none other (`tests/contract/uia2-routes-9.10.5.txt`): one session, find by id, accessibility id, class name, xpath and UiSelector (`strategy`, `selector` and `context` of the driver), click, value, text, the 44 attributes of the real server, rect, source, screenshots, W3C actions, keys, settings, device info, windows and displays, orientation. Its responses and errors follow the recordings of real devices, see [Contract tests](#contract-tests); the server quits after its session, as the real one does.
 
 ### iOS
@@ -136,13 +138,13 @@ In the image: `docker run --rm -v $PWD:/w mcloud-dummy farm-devices -config /w/f
 - `/status` (the OS, the build and the current session STF reads), `/health`, the sessions (several at once, or a single one as the real WebDriverAgent with the fault `singleSession`).
 - `/wda/device/info` (the idiom of a phone, a tablet or a TV), `/wda/screen`, `/window/size`, `/wda/batteryInfo`, the orientation and the rotation, lock and unlock, home and the buttons, the apps (launch, activate, terminate, state, the active app), the pasteboard, the settings.
 - Find by accessibility id, class name, xpath, `-ios predicate string` and `-ios class chain`; click, value, clear, text, attributes, rect, source (xml, json, description), screenshots, W3C actions, `wda/tap`, drag, keys.
-- The MJPEG server of WebDriverAgent: a raw TCP server that starts the HTTP/1.0 `multipart/x-mixed-replace` response at once (STF reads the plain socket and sends no request), with the settings `mjpegServerFramerate`, `mjpegScalingFactor` and `mjpegServerScreenshotQuality`.
+- The MJPEG server of WebDriverAgent: a raw TCP server that starts the HTTP/1.0 `multipart/x-mixed-replace` response at once (STF reads the plain socket and sends no request), with the settings `mjpegServerFramerate`, `mjpegScalingFactor`, `mjpegServerScreenshotQuality` and `mjpegFixOrientation`: the frames are of the natural orientation (portrait) as the framebuffer of a real device, a landscape screen turned unless `mjpegFixOrientation` is set.
 
 The connector, STF and Appium use the `proxy` connection (`WIRELESS=true`): what needs usbmuxd or go-ios (the battery of STF, the install of an app by STF, `ios reboot`) is unavailable as for any proxied device.
 
 ## In the farm
 
-The dummies are ordinary devices of `roles/devices/vars/main.yml` of mcloud-agent, e.g. with the container `mcloud-dummy` in the network of the devices:
+The dummies are ordinary devices of `config/devices.yml` of mcloud-agent, e.g. with the container `mcloud-dummy` in the network of the devices:
 
 ```yaml
 devices:
@@ -166,7 +168,7 @@ devices:
     max_port: 8670
 ```
 
-The iOS devices need `WDA_FILE: /dev/null` in the settings of mcloud-agent while its template turns an empty `WDA_FILE` into the volume `'/dev/null'` (with the quotes), which `docker run` refuses.
+The iOS devices need `WDA_FILE: /dev/null` in `config/settings.yml` of mcloud-agent while its template turns an empty `WDA_FILE` into the volume `'/dev/null'` (with the quotes), which `docker run` refuses.
 
 [lab/README.md](lab/README.md) describes the stand mcloud-dummy was verified on: an MCloud server and a node of dummy devices on one host, built from the develop branches.
 
@@ -178,13 +180,14 @@ The iOS devices need `WDA_FILE: /dev/null` in the settings of mcloud-agent while
 | `GET /healthz` | `ok`: the healthcheck of the image |
 | `GET /api/devices` | the state of every device: booted, the adb connections, the processes and sockets, the installed packages, the opened services, the requests of WebDriverAgent, the counter and the input of the app |
 | `GET /api/devices/{serial}` | the state and the recent events: taps, typing, sessions, installs, unknown commands |
+| `GET /api/devices/{serial}/events` | the recent events only, the newest last |
 | `GET /api/devices/{serial}/commands` | Android: the recent shell commands with their exit codes and durations; iOS: the WebDriverAgent requests by route |
 | `GET /api/devices/{serial}/screen` | the screen as a JPEG, `?width=360` scales it, `&format=png` |
 | `POST /api/devices/{serial}/faults` | the failures below, the omitted ones are kept |
 | `POST /api/devices/{serial}/reboot` | reboots the device: Android closes the adb port for `rebootTime` and kills the processes, iOS closes its ports and drops the sessions |
 | `POST /api/devices/{serial}/disconnect` | Android: drops the adb connections, the device is offline until the connector reconnects; iOS: drops the WebDriverAgent sessions |
-| `POST /api/devices/{serial}/crash?process=minicap` | Android: kills the processes of the name (`minicap`, `minitouch`, `stf.agent`, `jp.co.cyberagent.stf`, `io.appium.uiautomator2.server`...) |
-| `POST /api/devices/{serial}/input` | `{"tap":[x,y]}`, `{"swipe":[x1,y1,x2,y2]}`, `{"text":"..."}`, `{"key":"HOME"}`, `{"rotate":90}`, `{"lock":true}` |
+| `POST /api/devices/{serial}/crash?process=minicap` | Android: kills the processes of the name (`minicap`, `minitouch`, `stf.agent`, `jp.co.cyberagent.stf`, `io.appium.uiautomator2.server`...); iOS: drops the WebDriverAgent sessions (a crash of WebDriverAgent), `process` is not needed |
+| `POST /api/devices/{serial}/input` | `{"tap":[x,y]}`, `{"swipe":[x1,y1,x2,y2]}`, `{"text":"..."}`, `{"key":"HOME"}`, `{"rotate":90}` (0, 90, 180 or 270), `{"lock":true}`; an invalid request answers 400 |
 | `POST /api/devices/{serial}/state` | `{"battery":5,"charging":false,"network":"none","rotation":90}`, the omitted fields are kept; STF and Appium see the change |
 | `POST /api/state` | the same for every device, `?platform=android` or `ios` for the devices of a platform |
 
@@ -230,9 +233,9 @@ curl -X POST 'localhost:8800/api/state?platform=ios' -d '{"battery":4,"charging"
 
 ## Exit codes and health
 
-- Exit code `0` means a problem a restart does not fix: an invalid configuration (the devices file, `LOGGER_LEVEL`), logged before the exit.
+- Exit code `0` means a problem a restart does not fix: an invalid configuration (the devices file: an unknown field or value, a port out of 1-65535 or used twice; `DUMMY_CONTROL`: not `[host]:port` or the port of a device; `LOGGER_LEVEL`), logged before the exit.
 - Exit code `1` asks for a restart: a port of a device or of the control API can't be opened (still in use).
-- The image healthcheck runs `mcloud-dummy -healthcheck`: `GET /healthz` of the control API.
+- The image healthcheck runs `mcloud-dummy -healthcheck`: `GET /healthz` of the control API on its port of `DUMMY_CONTROL` or of `control` of the devices file.
 
 ## Development
 
@@ -246,7 +249,7 @@ curl -X POST 'localhost:8800/api/state?platform=ios' -d '{"battery":4,"charging"
 | `make e2e HUB=<url>` | `tests/e2e.py`: an Appium session per platform through a grid (create, screenshot, source, find by id and xpath, click, send keys, W3C actions, delete) |
 | `make contract UIA2=<url>` | `tests/contract/uia2_contract.py verify`: the fake UiAutomator2 server of a dummy against the recordings of the real one, see [Contract tests](#contract-tests) |
 
-`tests/screen.py <host> <screen port>` reads the screen websocket of the STF provider of a device, as the STF UI does.
+`tests/screen.py <host> <screen port> [seconds] [out.jpg] [size]` reads the screen websocket of the STF provider of a device, as the STF UI does: it asks for the size of a box of the browser (`360x640` by default) and prints the size of the frames, which keep the aspect ratio of the device.
 
 The GitHub Actions workflow `.github/workflows/ci.yml` runs the same `lint`, `tests` and `docker` jobs on pushes and pull requests to `develop`, `main` and `master`. Dependabot (`.github/dependabot.yml`) opens weekly pull requests for the GitHub Actions, the base images of the `Dockerfile`, the Go modules and ruff.
 
