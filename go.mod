@@ -7,7 +7,7 @@ require (
 	github.com/shogo82148/androidbinary v1.0.6
 	golang.org/x/image v0.48.0
 	gopkg.in/yaml.v3 v3.0.1
-	mvdan.cc/sh/v3 v3.14.1
+	mvdan.cc/sh/v3 v3.15.0
 )
 
 require (
