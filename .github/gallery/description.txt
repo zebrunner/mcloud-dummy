@@ -1,0 +1,1 @@
+Dummy Android and iOS devices for testing the Zebrunner MCloud device farm without hardware: a fake adbd and WebDriverAgent with a synthetic screen, hundreds of devices in one small process.
