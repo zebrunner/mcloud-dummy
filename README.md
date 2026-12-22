@@ -251,7 +251,7 @@ curl -X POST 'localhost:8800/api/state?platform=ios' -d '{"battery":4,"charging"
 
 `tests/screen.py <host> <screen port> [seconds] [out.jpg] [size]` reads the screen websocket of the STF provider of a device, as the STF UI does: it asks for the size of a box of the browser (`360x640` by default) and prints the size of the frames, which keep the aspect ratio of the device.
 
-The GitHub Actions workflow `.github/workflows/ci.yml` runs the same `lint`, `tests` and `docker` jobs on pushes and pull requests to `develop`, `main` and `master`. The jobs of the tests (`tests` and `docker`) skip their steps on the code that passed them before, e.g. after a change of the documentation only (the patterns of `.github/tested-tree-ignore`, README.md#the-tested-trees of mcloud-conventions). Dependabot (`.github/dependabot.yml`) opens weekly pull requests for the GitHub Actions, the base images of the `Dockerfile`, the Go modules and ruff.
+The GitHub Actions workflow `.github/workflows/ci.yml` runs the same `lint`, `tests` and `docker` jobs on pushes and pull requests to `develop`, `main` and `master`. The jobs of the tests (`tests` and `docker`) skip their steps on the code that passed them before, e.g. after a change of the documentation only (the patterns of `.github/tested-tree-ignore`, README.md#the-tested-trees of mcloud-conventions). Dependabot (`.github/dependabot.yml`) opens one weekly pull request for each of the GitHub Actions, the base images of the `Dockerfile`, the Go modules and ruff (the shared linters of `tests/requirements-lint.txt` are updated in mcloud-conventions).
 
 The conventions of the style, the formatting and the tooling of this repository are in [CONVENTIONS.md](CONVENTIONS.md), the same in all the MCloud repositories.
 
