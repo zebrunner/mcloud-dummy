@@ -37,7 +37,7 @@ PUSH_CACHE ?=
 
 .PHONY: help check lint test docker build push binary run e2e contract
 
-check: ## everything below but build, push, run and e2e, as CI runs it; every step runs, the failed ones fail the target
+check: ## everything below but build, push, binary, run, e2e and contract, as CI runs it; every step runs, the failed ones fail the target
 	@status=0; for target in lint test docker; do $(MAKE) --no-print-directory $$target || status=1; done; exit $$status
 
 lint: $(VENV)/.installed ## the linters and the text file checks (tests/lint.sh), gofmt, go vet and ruff

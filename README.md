@@ -15,19 +15,19 @@ The image is a static Go program on Alpine, built for `linux/amd64` and `linux/a
 
 | Component | Version |
 | --- | --- |
-| Base image | `alpine:3.24.3` (pinned by digest), no package added |
-| `mcloud-dummy` | built by `golang:1.27.3-alpine` (pinned by digest) without cgo, `/opt/zebrunner/mcloud-dummy` |
-| [mvdan/sh](https://github.com/mvdan/sh) | 3.14.1: the POSIX shell interpreter of the Android shell |
+| Base image | `alpine:3.25.1` (pinned by digest), no package added |
+| `mcloud-dummy` | built by `golang:1.27.5-alpine` (pinned by digest) without cgo, `/opt/zebrunner/mcloud-dummy` |
+| [mvdan/sh](https://github.com/mvdan/sh) | 3.15.0: the POSIX shell interpreter of the Android shell |
 | [androidbinary](https://github.com/shogo82148/androidbinary) | 1.0.6: the manifests of the installed APKs |
-| [xmlquery](https://github.com/antchfx/xmlquery) | 1.5.2: the xpath locators of Appium |
-| [golang.org/x/image](https://pkg.go.dev/golang.org/x/image) | 0.48.0: the fonts of the synthetic screen |
+| [xmlquery](https://github.com/antchfx/xmlquery) | 1.6.0: the xpath locators of Appium |
+| [golang.org/x/image](https://pkg.go.dev/golang.org/x/image) | 0.49.0: the fonts of the synthetic screen |
 | `/opt/zebrunner/devices.yml` | `examples/devices.yml`: 3 Android (2 phones, a tablet) and 2 iOS devices |
 
 ## Build
 
 ```bash
-make build VERSION=0.1   # public.ecr.aws/zebrunner/mcloud-dummy:0.1 in the local docker
-make push VERSION=0.1    # built by docker buildx and pushed: docker login public.ecr.aws first
+make build VERSION=1.1   # public.ecr.aws/zebrunner/mcloud-dummy:1.1 in the local docker
+make push VERSION=1.1    # built by docker buildx and pushed: docker login public.ecr.aws first
 make binary              # bin/mcloud-dummy for this machine
 ```
 
@@ -43,7 +43,7 @@ adb connect 127.0.0.1:15555 && adb shell getprop ro.product.model
 open http://127.0.0.1:8800/                # the dashboard: the screens, the faults
 ```
 
-In the network of the devices of the farm (`STF_DOCKER_NETWORK` of mcloud-agent), with the devices of a file:
+On a device host of mcloud-agent, in its docker network `STF_DOCKER_NETWORK` (`infra` by default), with the devices of a file; mcloud-agent connects the container to the network of every device whose `address` names it ([Docker network of mcloud-agent](https://github.com/zebrunner/mcloud-agent#docker-network)):
 
 ```bash
 docker run -d --name mcloud-dummy --network infra --restart unless-stopped -p 8800:8800 \
@@ -107,7 +107,7 @@ devices:
       locale: [en-US, de-DE]
 ```
 
-`mcloud-dummy clone` makes such a configuration of the devices of a real farm: a profile per model and OS version (the screen in pixels and dpi of Android, in points and scale of iOS) and an entry per platform that picks the profiles as often as the farm has them, with a random battery, charging and network. It reads `GET /api/v1/devices` of STF with an access token (`STF_TOKEN`):
+`mcloud-dummy clone` makes such a configuration of the devices of a real farm: a profile per model and OS version (the screen in pixels and dpi of Android, in points and scale of iOS) and an entry per platform that picks the profiles as often as the farm has them, with a random battery, charging and network. It reads `GET /api/v1/devices` of STF (`-stf` or `STF_URL`, `-insecure` does not verify its certificate) with an access token (`STF_TOKEN`); `-platform` takes one platform, `-count` the devices per platform (as many as the farm has by default), `-seed` the seed of the random picks and `-o` the output file (stdout by default):
 
 ```bash
 STF_TOKEN=... mcloud-dummy clone -stf https://farm.example.com -count 30 -o fleet.yml
@@ -168,7 +168,7 @@ devices:
     max_port: 8670
 ```
 
-The iOS devices need `WDA_FILE: /dev/null` in `config/settings.yml` of mcloud-agent while its template turns an empty `WDA_FILE` into the volume `'/dev/null'` (with the quotes), which `docker run` refuses.
+The iOS devices need no WebDriverAgent file: mcloud-agent mounts `/dev/null` for an empty `WDA_FILE` (its example settings) and the connector of a `proxy` device installs nothing.
 
 [lab/README.md](lab/README.md) describes the stand mcloud-dummy was verified on: an MCloud server and a node of dummy devices on one host, built from the develop branches.
 
@@ -251,7 +251,7 @@ curl -X POST 'localhost:8800/api/state?platform=ios' -d '{"battery":4,"charging"
 
 `tests/screen.py <host> <screen port> [seconds] [out.jpg] [size]` reads the screen websocket of the STF provider of a device, as the STF UI does: it asks for the size of a box of the browser (`360x640` by default) and prints the size of the frames, which keep the aspect ratio of the device.
 
-The GitHub Actions workflow `.github/workflows/ci.yml` runs the same `lint`, `tests` and `docker` jobs on pushes and pull requests to `develop`, `main` and `master`. The jobs of the tests (`tests` and `docker`) skip their steps on the code that passed them before, e.g. after a change of the documentation only (the patterns of `.github/tested-tree-ignore`, README.md#the-tested-trees of mcloud-conventions). Dependabot (`.github/dependabot.yml`) opens one weekly pull request for each of the GitHub Actions, the base images of the `Dockerfile`, the Go modules and ruff (the shared linters of `tests/requirements-lint.txt` are updated in mcloud-conventions).
+The GitHub Actions workflow `.github/workflows/ci.yml` runs the same checks on the pushes and the pull requests to `develop` and `main` (the jobs `lint`, `tests` and `docker`, and `private-values`), then `publish` pushes the image of a merge into `develop` or of a release tag and `release` creates the GitHub release of a tag. The jobs of the tests (`tests` and `docker`) skip their steps on the code that passed them before, e.g. after a change of the documentation only (the patterns of `.github/tested-tree-ignore`, README.md#the-tested-trees of mcloud-conventions). Dependabot (`.github/dependabot.yml`) opens one weekly pull request for each of the GitHub Actions, the base images of the `Dockerfile`, the Go modules and ruff (all their version updates together; a security update gets its own; the shared linters of `tests/requirements-lint.txt` are updated in mcloud-conventions).
 
 The conventions of the style, the formatting and the tooling of this repository are in [CONVENTIONS.md](CONVENTIONS.md), the same in all the MCloud repositories.
 
