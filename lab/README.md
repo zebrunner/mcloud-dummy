@@ -13,7 +13,7 @@ The stand mcloud-dummy was verified on: an MCloud server and a node of dummy dev
 `-- logs/
 ```
 
-1. Build the images: `./build-all.sh` (`logs/build-*.log`, the result of every build in `logs/build-status.log`; it fails when a build failed, mcloud-device is built only after its STF). The tags are the ones of `TAG_STF` and `TAG_SELENIUM_HUB` of `mcloud/.env.original` and of `src/mcloud-agent/versions.yml` (`<version>-develop-latest` on develop). The pinned Alpine packages of mcloud-ios-connector were removed from the Alpine mirrors on 2026-11-10, its build fails: pull the image CI published of develop instead, `docker pull public.ecr.aws/zebrunner/mcloud-ios-connector:2.0-develop-latest`.
+1. Build the images: `./build-all.sh` (`logs/build-*.log`, the result of every build in `logs/build-status.log`; it fails when a build failed, mcloud-device is built only after its STF). The tags are the ones of `TAG_STF` and `TAG_SELENIUM_HUB` of `mcloud/.env.original` and of `src/mcloud-agent/versions.yml` (`<version>-develop-latest` on develop). A build that fails because Alpine removed a pinned package of it from its mirrors (mcloud-ios-connector on 2026-11-10, until develop pinned the new versions) is replaced by the image CI published of develop, e.g. `docker pull public.ecr.aws/zebrunner/mcloud-ios-connector:2.2-develop-latest`.
 2. The server: clone mcloud, put a certificate of the LAN address into `configuration/stf-proxy/ssl/`, write `AGENTS_ADDRESS=<LAN address>` into `.env` and run the setup:
 
    ```bash
