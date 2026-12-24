@@ -26,14 +26,14 @@ The image is a static Go program on Alpine, built for `linux/amd64` and `linux/a
 ## Build
 
 ```bash
-make build VERSION=1.1   # public.ecr.aws/zebrunner/mcloud-dummy:1.1 in the local docker
-make push VERSION=1.1    # built by docker buildx and pushed: docker login public.ecr.aws first
-make binary              # bin/mcloud-dummy for this machine
+make build VERSION=<version>   # public.ecr.aws/zebrunner/mcloud-dummy:<version> in the local docker
+make push VERSION=<version>    # built by docker buildx and pushed: docker login public.ecr.aws first
+make binary                    # bin/mcloud-dummy for this machine
 ```
 
 `make build` builds the image for the platform of this machine, `make push` builds `linux/amd64` and `linux/arm64` (`PLATFORMS`) with `docker buildx` and pushes them as one multi-platform image. `IMAGE_REPO` sets another repository, `VERSION` is the tag and the `org.opencontainers.image.version` label (`dev` by default, required by `push`). `make push` uses the buildx builder `mcloud` (docker-container driver), which it creates once.
 
-The file `VERSION` is the release in work (bumped by hand after a release, CONVENTIONS.md#versions). The `publish` job of CI pushes the image of every merge into `develop` after all the checks passed: `public.ecr.aws/zebrunner/mcloud-dummy:<VERSION>-develop-latest`, the newest commit of `develop` and the only image of `develop` kept (its label `org.opencontainers.image.version` is `<VERSION>-develop-<sha>`, 7 characters of the commit; the earlier ones are deleted). Each platform is built on a runner of its own (arm64 on an arm64 runner) and pushed by digest, with the cache of GitHub Actions (`PUSH_OUTPUT` and `PUSH_CACHE` of `make push`), then the job merges them into the image. A release is the tag `<VERSION>` of a merge of `develop` into `main` (CONVENTIONS.md#versions): its CI pushes `public.ecr.aws/zebrunner/mcloud-dummy:<VERSION>` and creates the GitHub release.
+The version is the tag of git of a release, no file keeps it (CONVENTIONS.md#versions). The `publish` job of CI pushes the image of every merge into `develop` after all the checks passed: `public.ecr.aws/zebrunner/mcloud-dummy:develop-latest`, the newest commit of `develop` and the only image of `develop` kept (its label `org.opencontainers.image.version` is `develop-<sha>`, 7 characters of the commit; the earlier ones are deleted). Each platform is built on a runner of its own (arm64 on an arm64 runner) and pushed by digest, with the cache of GitHub Actions (`PUSH_OUTPUT` and `PUSH_CACHE` of `make push`), then the job merges them into the image. A release is `make release VERSION=<version>` ([the releases](https://github.com/zebrunner/mcloud-conventions/blob/main/README.md#the-releases) of mcloud-conventions): it opens the pull request of `develop` into `main`, a maintainer merges it after its CI and tags the merge commit `<version>`; CI of the tag pushes `public.ecr.aws/zebrunner/mcloud-dummy:<version>` and creates the GitHub release.
 
 ## Run
 
@@ -248,6 +248,8 @@ curl -X POST 'localhost:8800/api/state?platform=ios' -d '{"battery":4,"charging"
 | `make docker` | `tests/image_test.sh`: builds the image (`IMAGE` overrides its tag, `REBUILD=true` rebuilds it), checks its configuration, the exit codes of an invalid configuration and the startup of the example devices. |
 | `make e2e HUB=<url>` | `tests/e2e.py`: an Appium session per platform through a grid (create, screenshot, source, find by id and xpath, click, send keys, W3C actions, delete) |
 | `make contract UIA2=<url>` | `tests/contract/uia2_contract.py verify`: the fake UiAutomator2 server of a dummy against the recordings of the real one, see [Contract tests](#contract-tests) |
+
+`make release VERSION=<version>` opens the pull request of a release into `main`, see [Build](#build).
 
 `tests/screen.py <host> <screen port> [seconds] [out.jpg] [size]` reads the screen websocket of the STF provider of a device, as the STF UI does: it asks for the size of a box of the browser (`360x640` by default) and prints the size of the frames, which keep the aspect ratio of the device.
 
